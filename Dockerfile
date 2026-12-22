@@ -1,11 +1,16 @@
 FROM python:3.13-slim
 
+# Copy uv binary from official image
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+
 WORKDIR /app
 
-COPY requirements.txt .
+# Install dependencies first for Docker layer caching
+COPY pyproject.toml uv.lock ./
+RUN uv sync --locked --no-dev --no-install-project
 
-RUN pip install --upgrade pip && \
-    pip install -r requirements.txt
+# Place virtual environment binaries in PATH
+ENV PATH="/app/.venv/bin:$PATH"
 
 COPY . .
 
