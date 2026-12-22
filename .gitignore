@@ -1,6 +1,28 @@
+# Environment & Secrets
 .env
-__pycache__/
-*.pyc
+.env.*
+!.env.example
+
+# Python & uv
+__paycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.python-version.local
+
+# Testing & coverage
 .pytest_cache/
-.pytest_cache/
+.coverage
+htmlcov/
+*.db
+*.sqlite3
+
+# IDEs & os
+.vscode/
+.idea/
+.DB_Store
+Thumbs.db
+
+# App runtime data
 uploads/
