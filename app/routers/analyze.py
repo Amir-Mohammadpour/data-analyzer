@@ -1,16 +1,13 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import get_owned_dataset
 from app.database import get_db
 from app.models import Conversation, Dataset
 from app.models.dataset import DatasetStatus
-from app.schemas import (
-    ConversationCreate,
-    ConversationList,
-    ConversationResponse,
-)
+from app.schemas import (ConversationCreate, ConversationList,
+                         ConversationResponse)
 from app.services.ai_service import ask_ai
 from app.services.file_service import UPLOAD_DIR
 from app.services.pandas_service import build_dataframe_context
@@ -33,7 +30,7 @@ async def ask_question(
         if dataset.status == DatasetStatus.FAILED and dataset.error_message:
             detail += f" - {dataset.error_message}"
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
+            status_code=status.HTTP_409_CONFLICT,
             detail=detail,
         )
 
@@ -61,15 +58,32 @@ async def ask_question(
     response_model=ConversationList,
 )
 async def get_conversations(
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
     dataset: Dataset = Depends(get_owned_dataset),
     db: AsyncSession = Depends(get_db),
 ) -> ConversationList:
+    total_result = await db.execute(
+        select(func.count())
+        .select_from(Conversation)
+        .where(Conversation.dataset_id == dataset.id)
+    )
+    total = total_result.scalar_one()
+
     result = await db.execute(
         select(Conversation)
         .where(Conversation.dataset_id == dataset.id)
         .order_by(Conversation.created_at.desc())
+        .limit(limit)
+        .offset(offset)
     )
     conversations = result.scalars().all()
 
     items = [ConversationResponse.model_validate(c) for c in conversations]
-    return ConversationList(total=len(conversations), items=items)
+    return ConversationList(
+        total=total,
+        limit=limit,
+        offset=offset,
+        has_more=(offset + len(items)) < total,
+        items=items,
+    )

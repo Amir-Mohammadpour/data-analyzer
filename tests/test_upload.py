@@ -32,6 +32,8 @@ async def test_upload_success(authenticated_client: AsyncClient):
     assert data["status"] == "ready"
     assert data["row_count"] == 3
     assert data["column_count"] == 2
+    assert "filename" not in data
+    assert "user_id" not in data
 
 
 @pytest.mark.asyncio
@@ -52,4 +54,24 @@ async def test_list_datasets(authenticated_client: AsyncClient):
     assert response.status_code == 200
     data = response.json()
     assert data["total"] == 2
+    assert len(data["items"]) == 2
+
+
+@pytest.mark.asyncio
+async def test_list_datasets_pagination(authenticated_client: AsyncClient):
+    csv_content = b"name,age\nAlice,30\n"
+    for i in range(3):
+        await authenticated_client.post(
+            "/api/v1/datasets/upload",
+            files={"file": (f"file_{i}.csv", csv_content, "text/csv")},
+        )
+
+    response = await authenticated_client.get("/api/v1/datasets?limit=2&offset=1")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] == 3
+    assert data["limit"] == 2
+    assert data["offset"] == 1
+    assert data["has_more"] is False
     assert len(data["items"]) == 2

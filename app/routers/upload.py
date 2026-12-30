@@ -1,5 +1,5 @@
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import get_current_active_user, get_owned_dataset
@@ -37,29 +37,48 @@ async def upload(
     db.add(dataset)
     await db.flush()
     process_csv(dataset)
-    await db.flush() 
+    await db.flush()
     await db.refresh(dataset)
     return dataset
 
 
 @router.get("", response_model=DatasetList)
 async def dataset_list(
+    limit: int = Query(default=20, gt=1, le=100),
+    offset: int = Query(default=0, ge=0),
     current_user: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_db),
 ) -> DatasetList:
+
+    total_result = await db.execute(
+        select(func.count())
+        .select_from(Dataset)
+        .where(Dataset.user_id == current_user.id)
+    )
+    total = total_result.scalar_one()
+
     result = await db.execute(
         select(Dataset)
         .where(Dataset.user_id == current_user.id)
         .order_by(Dataset.created_at.desc())
+        .limit(limit)
+        .offset(offset)
     )
+
     datasets = result.scalars().all()
 
     items = [DatasetListItem.model_validate(dataset) for dataset in datasets]
-    return DatasetList(total=len(datasets), items=items)
+    return DatasetList(
+        total=total,
+        limit=limit,
+        offset=offset,
+        has_more=(offset + len(items)) < total,
+        items=items,
+    )
 
 
 @router.get("/{dataset_id}", response_model=DatasetResponse)
 async def get_dataset(
     dataset: Dataset = Depends(get_owned_dataset),
-)-> Dataset:
+) -> Dataset:
     return dataset
