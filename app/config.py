@@ -15,6 +15,10 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
 
     OPENAI_API_KEY: SecretStr
+    OPENAI_BASE_URL: str = "https://api.gapgpt.app/v1"
+    OPENAI_MODEL: str = "gpt-4o"
+    OPENAI_TIMEOUT_SECONDS: float = 30.0
+    OPENAI_MAX_RETRIES: int = 2
 
     model_config = SettingsConfigDict(
         env_file=".env",
