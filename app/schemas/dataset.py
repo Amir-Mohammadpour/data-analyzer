@@ -14,8 +14,6 @@ class DatasetResponse(DatasetBase):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
-    user_id: int
-    filename: str
     row_count: int | None
     column_count: int | None
     column_names: list[str] | None
@@ -37,4 +35,7 @@ class DatasetListItem(BaseModel):
 
 class DatasetList(BaseModel):
     total: int
+    limit: int
+    offset: int
+    has_more: bool
     items: list[DatasetListItem] = Field(default_factory=list)
