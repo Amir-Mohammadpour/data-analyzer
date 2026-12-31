@@ -1,5 +1,6 @@
 from httpx import AsyncClient
 
+from app.core.exceptions import AITimeoutError, AIUpstreamError
 from app.routers import analyze
 
 
@@ -107,3 +108,47 @@ async def test_ask_question_rejects_whitespace_only(
     )
 
     assert response.status_code == 422
+
+
+async def test_ask_question_ai_timeout_returns_504(
+    authenticated_client: AsyncClient, monkeypatch
+):
+    async def timeout_ask_ai(context: str, question: str):
+        raise AITimeoutError("timed out")
+
+    monkeypatch.setattr("app.routers.analyze.ask_ai", timeout_ask_ai)
+
+    upload_response = await authenticated_client.post(
+        "/api/v1/datasets/upload",
+        files={"file": ("people.csv", b"name,age\nAlice,30\n", "text/csv")},
+    )
+    dataset_id = upload_response.json()["id"]
+
+    response = await authenticated_client.post(
+        f"/api/v1/datasets/{dataset_id}/conversations",
+        json={"question": "How many rows?"},
+    )
+
+    assert response.status_code == 504
+
+
+async def test_ask_question_ai_upstream_error_returns_502(
+    authenticated_client: AsyncClient, monkeypatch
+):
+    async def failing_ask_ai(context: str, question: str):
+        raise AIUpstreamError("upstream failure")
+
+    monkeypatch.setattr("app.routers.analyze.ask_ai", failing_ask_ai)
+
+    upload_response = await authenticated_client.post(
+        "/api/v1/datasets/upload",
+        files={"file": ("people.csv", b"name,age\nAlice,30\n", "text/csv")},
+    )
+    dataset_id = upload_response.json()["id"]
+
+    response = await authenticated_client.post(
+        f"/api/v1/datasets/{dataset_id}/conversations",
+        json={"question": "How many rows?"},
+    )
+
+    assert response.status_code == 502

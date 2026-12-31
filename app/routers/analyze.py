@@ -3,11 +3,11 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import get_owned_dataset
+from app.core.exceptions import AITimeoutError, AIUpstreamError
 from app.database import get_db
 from app.models import Conversation, Dataset
 from app.models.dataset import DatasetStatus
-from app.schemas import (ConversationCreate, ConversationList,
-                         ConversationResponse)
+from app.schemas import ConversationCreate, ConversationList, ConversationResponse
 from app.services.ai_service import ask_ai
 from app.services.file_service import UPLOAD_DIR
 from app.services.pandas_service import build_dataframe_context
@@ -37,7 +37,18 @@ async def ask_question(
     file_path = UPLOAD_DIR / dataset.filename
     context = build_dataframe_context(file_path)
 
-    answer, tokens_used = await ask_ai(context, question_data.question)
+    try:
+        answer, tokens_used = await ask_ai(context, question_data.question)
+    except AITimeoutError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT, 
+            detail="AI service timed out. Please try again later.",
+        ) from exc
+    except AIUpstreamError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,  
+            detail="AI service is temporarily unavailable.",
+        ) from exc
 
     conversation = Conversation(
         dataset_id=dataset.id,

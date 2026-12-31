@@ -2,8 +2,9 @@ import uuid
 from pathlib import Path
 
 import pandas as pd
-from fastapi import HTTPException, UploadFile, status
+from fastapi import UploadFile
 
+from app.core.exceptions import FileTooLargeError, InvalidFileError
 from app.models.dataset import Dataset, DatasetStatus
 
 UPLOAD_DIR = Path("uploads")
@@ -17,16 +18,12 @@ def ensure_upload_dir() -> None:
 
 def validate_file(file: UploadFile) -> None:
     if not file.filename:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="No filename provided",
-        )
+        raise InvalidFileError("No filename provided")
 
     extension = Path(file.filename).suffix.lower()
     if extension not in ALLOWED_EXTENSIONS:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Invalid file type '{extension}'. Only CSV files are allowed",
+        raise InvalidFileError(
+            f"Invalid file type '{extension}'. Only CSV files are allowed"
         )
 
 
@@ -49,9 +46,8 @@ async def save_file(file: UploadFile, filename: str) -> int:
             if file_size > MAX_FILE_SIZE:
                 buffer.close()
                 file_path.unlink(missing_ok=True)
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"File size exceeds the {MAX_FILE_SIZE // (1024 * 1024)}MB limit",
+                raise FileTooLargeError(
+                    f"File size exceeds the {MAX_FILE_SIZE // (1024 * 1024)}MB limit"
                 )
 
             buffer.write(chunk)

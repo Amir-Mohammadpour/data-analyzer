@@ -3,6 +3,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import get_current_active_user, get_owned_dataset
+from app.core.exceptions import FileTooLargeError, InvalidFileError
 from app.database import get_db
 from app.models import Dataset, User
 from app.schemas import DatasetList, DatasetListItem, DatasetResponse
@@ -24,9 +25,20 @@ async def upload(
     current_user: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_db),
 ) -> Dataset:
-    validate_file(file)
-    filename = generate_unique_filename(file.filename)
-    file_size = await save_file(file, filename)
+    try:
+        validate_file(file)
+        filename = generate_unique_filename(file.filename)
+        file_size = await save_file(file, filename)
+    except InvalidFileError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+    except FileTooLargeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,  
+            detail=str(exc),
+        ) from exc
     dataset = Dataset(
         user_id=current_user.id,
         filename=filename,
